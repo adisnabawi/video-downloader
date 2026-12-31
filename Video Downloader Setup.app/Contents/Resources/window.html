@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Video Downloader Setup</title>
+<style>
+  /* The same colours as the extension's own window. */
+  :root { color-scheme: light dark; --bg:#fff; --ink:#17202b; --soft:#5a6675; --line:#d9dfe6; --fill:#f3f6f9; --blue:#1f62d6; --bad:#b3261e; --good:#1b733a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1b2027; --ink:#eef2f6; --soft:#a5b0bd; --line:#38414c; --fill:#252c35; --blue:#6ea0f5; --bad:#ff8a80; --good:#7dd89a; } }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); overflow: hidden; }
+  body { margin: 0; color: var(--ink); font: 14px/1.45 system-ui, sans-serif; cursor: default; -webkit-user-select: none; }
+  main { padding: 52px 28px 24px; }
+  header { display: flex; gap: 16px; align-items: center; }
+  header svg { width: 56px; height: 56px; flex: none; }
+  h1 { font-size: 21px; line-height: 1.25; letter-spacing: -.01em; margin: 0; outline: 0; }
+  p { margin: 0; text-wrap: pretty; }
+  header p { color: var(--soft); margin-top: 3px; }
+  .list { list-style: none; margin: 22px 0 0; padding: 0; border-block: 1px solid var(--line); }
+  .list li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; }
+  .list li + li { border-top: 1px solid var(--line); }
+  .list span:last-child { text-align: right; color: var(--soft); }
+  .list span.good:last-child { color: var(--good); }
+  ol { margin: 22px 0 0; padding: 0; list-style: none; counter-reset: step; }
+  ol li { counter-increment: step; display: grid; grid-template-columns: 24px 1fr auto; gap: 12px; align-items: center; min-height: 44px; }
+  ol li::before { content: counter(step); width: 24px; height: 24px; border-radius: 50%; background: var(--fill); font-weight: 600; font-size: 13px; line-height: 24px; text-align: center; }
+  code { font: 13px ui-monospace, monospace; -webkit-user-select: text; }
+  .note { margin-top: 18px; }
+  .soft { color: var(--soft); }
+  .bad { color: var(--bad); }
+  label { display: flex; gap: 10px; margin-top: 18px; padding: 12px 14px; border-radius: 8px; background: var(--fill); }
+  label input { margin: 3px 0 0; accent-color: #1f62d6; }
+  label small { display: block; font-size: 13px; color: var(--soft); }
+  footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+  footer .left { margin-right: auto; }
+  button { font: inherit; font-weight: 500; color: var(--ink); background: var(--fill); border: 1px solid var(--line); border-radius: 7px; padding: 6px 14px; }
+  button:active { filter: brightness(.93); }
+  button.main { background: #1f62d6; border-color: #1f62d6; color: #fff; font-weight: 600; }
+  button.danger { background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 600; }
+  button.plain { background: none; border-color: transparent; color: var(--blue); padding-inline: 0; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  h1:focus-visible { outline: 0; }
+  .bar { height: 6px; margin-top: 24px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; width: 35%; height: 100%; border-radius: 3px; background: var(--blue); animation: slide 1.6s ease-in-out infinite alternate; }
+  @keyframes slide { from { transform: translateX(0); } to { transform: translateX(186%); } }
+  @media (prefers-reduced-motion: reduce) { .bar i { width: 100%; animation: fade 2s ease-in-out infinite alternate; } @keyframes fade { from { opacity: .4; } } }
+  #stage { margin-top: 12px; }
+  pre { height: 150px; margin: 16px 0 0; padding: 10px 12px; overflow: auto; border-radius: 8px; background: var(--fill); font: 11.5px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; }
+  [hidden] { display: none !important; }
+</style>
+<main></main>
+<script>
+const main = document.querySelector('main');
+const send = (action, more = {}) => window.webkit?.messageHandlers.setup.postMessage(JSON.stringify({ do: action, ...more }));
+let home; // what was last found on this Mac
+
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter((k) => k != null));
+  return e;
+};
+const button = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick, className });
+const list = (rows) => el('ul', { className: 'list' }, ...rows.map(([name, value, good]) =>
+  el('li', {}, el('span', { textContent: name }), el('span', { textContent: good ? `✓ ${value}` : value, className: good ? 'good' : '' }))));
+const and = (names) => new Intl.ListFormat('en').format(names);
+
+function page(title, text, ...kids) {
+  const header = el('header');
+  // The same drawing as docs/logo.svg.
+  header.innerHTML = '<svg viewBox="0 0 128 128" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect width="128" height="128" rx="29" fill="#1f62d6"/><path d="M39 32h50L64 70z" fill="#fff" stroke="#fff" stroke-width="13"/><path d="M29 99h70" stroke="#8fb4f3" stroke-width="11"/><path d="M29 99h41" stroke="#fff" stroke-width="11"/></svg>';
+  const h1 = el('h1', { textContent: title, tabIndex: -1 });
+  header.append(el('div', {}, h1, el('p', { textContent: text })));
+  main.replaceChildren(header, ...kids.filter(Boolean));
+  h1.focus(); // so VoiceOver reads each new screen
+}
+const footer = (...buttons) => el('footer', {}, ...buttons);
+
+function details(text) {
+  const pre = el('pre', { textContent: text, hidden: true, tabIndex: 0 });
+  pre.setAttribute('aria-label', 'Setup log');
+  const toggle = button('Show details', () => {
+    pre.hidden = !pre.hidden;
+    toggle.textContent = pre.hidden ? 'Show details' : 'Hide details';
+    pre.scrollTop = pre.scrollHeight;
+  }, 'plain left');
+  return { pre, toggle };
+}
+
+const steps = () => el('ol', {},
+  el('li', {}, el('span', {}, 'Open ', el('code', { textContent: 'chrome://extensions' })), button('Copy address', (e) => { send('copy'); e.target.textContent = 'Copied'; })),
+  el('li', {}, el('span', { textContent: 'Turn on Developer mode' })),
+  el('li', {}, el('span', { textContent: 'Click Load unpacked and choose the extension folder' }), button('Show folder', () => send('folder'))),
+  el('li', {}, el('span', { textContent: 'Quit the browser with Cmd+Q, then open it again' })));
+
+const screens = {
+  home(s) {
+    home = s;
+    const tool = (there) => (there ? ['Installed', true] : ['Will be installed']);
+    if (!s.installed) {
+      return page('Install Video Downloader', 'Saves the video on the page you are watching.',
+        list([
+          ['yt-dlp, which fetches videos', ...tool(s.ytdlp)],
+          ['ffmpeg, which joins picture and sound', ...tool(s.ffmpeg)],
+          ['Helper program', s.ready ? 'Will be installed' : 'Will be built on this Mac'],
+          ['Browsers', s.found.length ? `Will connect ${and(s.found)}` : 'None found'],
+        ]),
+        el('p', { className: 'note soft', textContent: s.found.length ? 'The first time can take several minutes.' : 'Open Chrome, Edge, Brave or Arc once, so setup can find it.' }),
+        footer(s.added.length ? button('Uninstall', () => screens.confirm(), 'plain left') : null, button('Close', () => send('close')), button('Install', () => send('install'), 'main')));
+    }
+    const missing = (there) => (there ? ['Installed', true] : ['Missing. Click Repair']);
+    const broken = !s.ytdlp || !s.ffmpeg || !s.connected.length;
+    page('Video Downloader is installed', 'Click its icon in your browser when a video is playing.',
+      list([
+        ['yt-dlp', ...missing(s.ytdlp)],
+        ['ffmpeg', ...missing(s.ffmpeg)],
+        ['Helper program', /^\d/.test(s.version) ? `Version ${s.version}` : 'Installed', true],
+        ['Connected browsers', s.connected.length ? and(s.connected) : 'None. Click Repair', s.connected.length > 0],
+      ]),
+      footer(button('Uninstall', () => screens.confirm(), 'plain left'), button('Browser steps', () => screens.done(s)), broken ? button('Repair', () => send('install'), 'main') : button('Update', () => send('update'), 'main')));
+  },
+  working({ kind }) {
+    const { pre, toggle } = details('');
+    const bar = el('div', { className: 'bar' }, el('i'));
+    page({ install: 'Installing', update: 'Updating', uninstall: 'Uninstalling' }[kind], kind === 'uninstall' ? 'This takes a moment.' : 'You can keep using your Mac while this runs.',
+      bar, el('p', { id: 'stage', textContent: 'Starting' }), el('p', { id: 'stay', className: 'soft', textContent: 'Please wait until this finishes, then close the window.', hidden: true }), pre, footer(toggle));
+    document.getElementById('stage').setAttribute('role', 'status');
+  },
+  done(s) {
+    page('Add it to your browser', s.connected.length ? `The program is installed and connected to ${and(s.connected)}.` : 'The program is installed.', steps(),
+      el('p', { className: 'note soft', textContent: 'Already added? Click its reload button on that page instead.' }),
+      footer(button('Done', () => send('ready'), 'main')));
+  },
+  updated({ skipped }) {
+    page('Update finished', skipped.length ? 'Some parts were left as they were.' : 'You have the newest versions.',
+      skipped.length ? el('ul', { className: 'list' }, ...skipped.map((t) => el('li', { textContent: t }))) : null,
+      el('ol', {},
+        el('li', {}, el('span', {}, 'Open ', el('code', { textContent: 'chrome://extensions' })), button('Copy address', (e) => { send('copy'); e.target.textContent = 'Copied'; })),
+        el('li', {}, el('span', { textContent: 'Click the reload button on Video Downloader' }))),
+      footer(button('Done', () => send('ready'), 'main')));
+  },
+  confirm() {
+    const tools = home.added;
+    const box = el('input', { type: 'checkbox' });
+    page('Uninstall Video Downloader?', 'You can install it again at any time.',
+      list([['Helper program', 'Will be removed'], ['Browser connections', 'Will be removed'], ['Your downloaded videos', 'Kept', true]]),
+      tools.length ? el('label', {}, box, el('span', {}, `Also remove ${and(tools)}`, el('small', { textContent: 'Setup installed these. Leave this off if you use them for anything else.' }))) : null,
+      footer(button('Cancel', () => send('ready')), button('Uninstall', () => send('uninstall', { tools: box.checked }), 'danger')));
+  },
+  removed({ kept }) {
+    page('Uninstalled', 'One step is left, in your browser.',
+      el('ol', {},
+        el('li', {}, el('span', {}, 'Open ', el('code', { textContent: 'chrome://extensions' })), button('Copy address', (e) => { send('copy'); e.target.textContent = 'Copied'; })),
+        el('li', {}, el('span', { textContent: 'Click Remove on Video Downloader' }))),
+      kept.length ? el('p', { className: 'note soft', textContent: `Homebrew kept ${and(kept)}, probably because something else needs it.` }) : null,
+      footer(button('Close', () => send('close'), 'main')));
+  },
+  failed({ kind, log }) {
+    const again = button('Try again', () => send(kind === 'uninstall' ? 'ready' : kind), 'main');
+    const known = [
+      [/^Homebrew is not installed/m, 'Homebrew is needed first', 'Copy the command from its website and run it in Terminal. When it finishes, try again.', button('Open brew.sh', () => send('brew'))],
+      [/^Rust is not installed/m, 'Rust is needed first', 'Follow the steps on its website. When it finishes, try again.', button('Open rustup.rs', () => send('rust'))],
+      [/^Apple's command line tools are missing/m, 'Apple’s tools are needed first', 'macOS is opening a window to install them. When that finishes, try again.'],
+      [/^No supported browser found/m, 'No browser found', 'Open Chrome, Edge, Brave or Arc once, then try again.'],
+    ].find(([pattern]) => pattern.test(log));
+    const { pre, toggle } = details(log);
+    if (known) return page(known[1], known[2], pre, footer(toggle, known[3], again));
+    page(`The ${{ install: 'installation', update: 'update', uninstall: 'uninstall' }[kind]} did not finish`, 'The last lines below may say why.', pre, footer(toggle, button('Close', () => send('close')), again));
+    toggle.click();
+  },
+  moved() {
+    page('Keep this app in its folder', 'Open it from inside the Video Downloader folder. If it is there already, macOS moved it because it was downloaded with a browser. The README has a command that avoids this.', footer(button('Close', () => send('close'), 'main')));
+  },
+};
+
+// Called by window.js.
+function show(s) { screens[s.screen](s); }
+function stay() { document.getElementById('stay').hidden = false; }
+function progress(log) {
+  const pre = main.querySelector('pre');
+  if (!pre || pre.textContent === log) return;
+  const end = pre.scrollTop + pre.clientHeight > pre.scrollHeight - 20;
+  pre.textContent = log;
+  if (end) pre.scrollTop = pre.scrollHeight;
+  const stages = [
+    [/^Connected to/m, 'Connecting your browsers'],
+    [/^\s*(Compiling|Downloading|Finished) /m, 'Building the helper program'],
+    [/^Installing with Homebrew: (.*)$/m, (m) => `Installing ${and(m[1].trim().split(/\s+/))}`],
+    [/^Updating (?![\s\S]*^Updating )(.*)$/m, (m) => `Updating ${m[1]}`],
+    [/^Getting version (.*) from GitHub/m, (m) => `Getting version ${m[1]}`],
+    [/^Looking for a new version/m, 'Looking for a new version'],
+    [/^Removed\./m, 'Removing files'],
+  ];
+  for (const [pattern, text] of stages) {
+    const m = pattern.exec(log);
+    if (m) {
+      const now = typeof text === 'string' ? text : text(m);
+      if (document.getElementById('stage').textContent !== now) document.getElementById('stage').textContent = now;
+      break;
+    }
+  }
+}
+
+// Return presses the blue button, as in other Mac windows. Never the red one.
+addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.repeat && !e.target.closest('button, input')) main.querySelector('button.main')?.click();
+});
+new ResizeObserver(() => send('size', { height: Math.ceil(main.getBoundingClientRect().height) })).observe(main);
+send('ready');
+</script>
+</html>

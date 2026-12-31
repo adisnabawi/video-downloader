@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- A play button turned to point down, on a video's progress bar. -->
+  <rect width="128" height="128" rx="29" fill="#1f62d6"/>
+  <path d="M39 32h50L64 70z" fill="#fff" stroke="#fff" stroke-width="13" stroke-linejoin="round"/>
+  <path d="M29 99h70" stroke="#8fb4f3" stroke-width="11" stroke-linecap="round"/>
+  <path d="M29 99h41" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
+</svg>

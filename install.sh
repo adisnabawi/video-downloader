@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds the helper program and connects it to your browser.
-# Safe to run again: use it to update or repair the setup.
+# Installs what is missing and connects the helper program to your browsers.
+# Safe to run again: use it to repair the setup.
 set -e
 cd "$(dirname "$0")"
 
@@ -13,9 +13,13 @@ if [ "$(id -u)" = 0 ]; then
   stop "Run this without sudo. It installs for your own user account only."
 fi
 
+# A release has the program ready-made. A git clone builds it.
+ready=false
+if [ -f bin/video-downloader ]; then ready=true; fi
+
 mac=false
-if [ "$(uname -s)" = Darwin ]; then
-  mac=true
+if [ "$(uname -s)" = Darwin ]; then mac=true; fi
+if $mac && ! $ready; then
   xcode-select -p >/dev/null 2>&1 ||
     stop "Apple's command line tools are missing. Run: xcode-select --install
 When that finishes, run this again."
@@ -39,7 +43,7 @@ fi
 if ! has ffmpeg || ! has ffprobe; then
   need="$need ffmpeg"
 fi
-if ! command -v cargo >/dev/null; then
+if ! $ready && ! command -v cargo >/dev/null; then
   # Homebrew has ready-made Rust for Apple silicon; on Intel it would be compiled for hours.
   if $mac && [ "$(uname -m)" = arm64 ]; then
     need="$need rust"
@@ -68,8 +72,12 @@ if [ -n "$need" ]; then
   fi
 fi
 
-cargo build --release --locked
-./target/release/video-downloader install
+if $ready; then
+  ./bin/video-downloader install
+else
+  cargo build --release --locked
+  ./target/release/video-downloader install
+fi
 
 echo
 echo "Last step, in your browser:"

@@ -41,6 +41,7 @@ fn main() {
     match arg.as_str() {
         "install" => return install::install(),
         "uninstall" => return install::uninstall(),
+        "--version" => return println!("{}", env!("CARGO_PKG_VERSION")),
         _ if arg == format!("chrome-extension://{EXTENSION_ID}/") => {}
         _ => {
             eprintln!("The browser extension starts this program by itself.\nTo set it up, run: video-downloader install");

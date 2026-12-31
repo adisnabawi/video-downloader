@@ -1,0 +1,123 @@
+# Tests every push on real Mac, Windows and Ubuntu machines.
+# Pushing a tag such as v1.2.3 also publishes that version as a GitHub release.
+name: Test and release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: read
+env:
+  # actions/checkout is not used, because this repository uses git's SHA-256 format.
+  GET: git clone --quiet --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+defaults:
+  run:
+    shell: bash
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - run: eval "$GET"
+      - run: cargo test --locked
+      - name: Build for Apple silicon and Intel
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+          lipo -create -output video-downloader target/*-apple-darwin/release/video-downloader
+          codesign --force --sign - video-downloader
+          python3 package.py mac video-downloader
+      - name: Install from the zip, download a video, uninstall
+        run: |
+          mkdir -p "$HOME/Library/Application Support/Google/Chrome"
+          ditto -x -k dist/video-downloader-mac.zip "$RUNNER_TEMP/zip"
+          cd "$RUNNER_TEMP/zip/Video Downloader"
+          ./install.sh
+          installed="$HOME/Library/Application Support/Video Downloader/video-downloader"
+          python3 "$GITHUB_WORKSPACE/tests/e2e.py" "$installed" "$HOME/Downloads"
+          ./uninstall.sh
+          test ! -e "$installed"
+      - uses: actions/upload-artifact@v7
+        with: { name: mac, path: dist/*, if-no-files-found: error }
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - run: eval "$GET"
+      - run: cargo test --locked
+      - name: Build
+        run: |
+          RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked
+          python package.py windows target/release/video-downloader.exe
+      - name: Install from the zip, with the PowerShell that Windows has
+        shell: cmd
+        run: |
+          if not exist "%LOCALAPPDATA%\Google\Chrome\User Data" mkdir "%LOCALAPPDATA%\Google\Chrome\User Data"
+          powershell -NoProfile -Command "Expand-Archive dist\video-downloader-windows.zip $env:RUNNER_TEMP\zip"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER_TEMP%\zip\Video Downloader\install.ps1"
+      - name: Download a video with the program Chrome would start
+        shell: powershell
+        run: |
+          $manifest = (Get-Item 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\my.adis.video_downloader').GetValue('')
+          $program = (Get-Content -Raw $manifest | ConvertFrom-Json).path
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:Path"
+          python tests/e2e.py $program "$env:USERPROFILE\Downloads"
+          exit $LASTEXITCODE
+      - name: Uninstall
+        shell: cmd
+        run: |
+          echo n| powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER_TEMP%\zip\Video Downloader\uninstall.ps1"
+          if exist "%LOCALAPPDATA%\Video Downloader" exit 1
+          reg query HKCU\Software\Google\Chrome\NativeMessagingHosts\my.adis.video_downloader && exit 1
+          exit 0
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/*, if-no-files-found: error }
+
+  ubuntu:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - run: eval "$GET"
+      - run: cargo test --locked
+      - name: Build the packages
+        run: |
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+          python3 build-deb.py amd64
+          python3 build-deb.py arm64
+      - name: Install the package, download a video, remove it
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ./dist/video-downloader-ubuntu-amd64.deb
+          manifest=/etc/opt/chrome/native-messaging-hosts/my.adis.video_downloader.json
+          program=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['path'])" "$manifest")
+          python3 tests/e2e.py "$program" "$HOME/Downloads"
+          sudo video-downloader-update
+          sudo apt-get remove -y video-downloader
+          test ! -e "$program"
+          test ! -e "$manifest"
+      - uses: actions/upload-artifact@v7
+        with: { name: ubuntu, path: dist/*, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows, ubuntu]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - run: eval "$GET"
+      - name: Check that the tag is this version
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp get-mac.sh dist/
+          cd dist
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" .
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Video Downloader ${GITHUB_REF_NAME#v}" --generate-notes -- *

@@ -4,6 +4,9 @@ target/
 # Built .deb packages
 /dist/
 
+# The ready-made program in a release
+/bin/
+
 # macOS
 .DS_Store
 ._*

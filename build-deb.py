@@ -28,10 +28,31 @@ ARCHES = {"amd64": ("x86_64", "yt-dlp_linux"), "arm64": ("aarch64", "yt-dlp_linu
 MANIFESTS = ["etc/opt/chrome", "etc/chromium", "etc/opt/edge"]
 
 UPDATE = f"""#!/bin/sh
-# Updates yt-dlp, which needs it often because video sites change.
+# Gets the newest release from GitHub, then the newest yt-dlp, which changes more often.
+site=https://github.com/adisnabawi/video-downloader/releases
 if [ "$(id -u)" != 0 ]; then
   echo "Run: sudo video-downloader-update" >&2
   exit 1
+fi
+have=$(dpkg-query -W -f '${{Version}}' video-downloader)
+latest=$(curl -fsSL -o /dev/null -w '%{{url_effective}}' "$site/latest") || latest=
+latest=${{latest##*/v}}
+if [ -z "$latest" ]; then
+  echo "Skipped the new version, because GitHub could not be reached."
+elif dpkg --compare-versions "$latest" gt "$have"; then
+  echo "Getting version $latest from GitHub"
+  tmp=$(mktemp -d)
+  chmod 755 "$tmp" # apt reads the file as another user
+  file=video-downloader-ubuntu-$(dpkg --print-architecture).deb
+  if curl -fsSL -o "$tmp/$file" "$site/download/v$latest/$file" &&
+    curl -fsSL -o "$tmp/SHA256SUMS" "$site/download/v$latest/SHA256SUMS" &&
+    (cd "$tmp" && grep " $file\$" SHA256SUMS | sha256sum -c -); then
+    apt-get install -y "$tmp/$file" || exit 1
+  else
+    echo "Skipped the new version, because it could not be downloaded."
+  fi
+else
+  echo "Version $have is the newest version."
 fi
 exec /{LIB}/bin/yt-dlp --ignore-config -U
 """
@@ -143,7 +164,7 @@ Version: {version}
 Architecture: {arch}
 Maintainer: Video Downloader <root@localhost>
 Installed-Size: {sum(len(d) for d, _ in files.values()) // 1024}
-Depends: ffmpeg
+Depends: ffmpeg, curl, ca-certificates
 Section: video
 Priority: optional
 Description: Saves videos from your browser
@@ -155,7 +176,7 @@ Description: Saves videos from your browser
         ("control.tar.gz", tar({"control": (control.encode(), 0o644)})),
         ("data.tar.gz", tar(files)),
     ])
-    out = ROOT / "dist" / f"video-downloader_{version}_{arch}.deb"
+    out = ROOT / "dist" / f"video-downloader-ubuntu-{arch}.deb"
     out.parent.mkdir(exist_ok=True)
     out.write_bytes(package)
     print(f"Built {out} ({len(package) / 1e6:.0f} MB)")
