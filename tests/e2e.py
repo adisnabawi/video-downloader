@@ -5,6 +5,7 @@ python3 tests/e2e.py PROGRAM DOWNLOADS_FOLDER
 import functools
 import http.server
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -21,7 +22,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 with tempfile.TemporaryDirectory() as web:
-    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=2:s=320x240", "-f", "lavfi", "-i", "sine=d=2",
+    subprocess.run([os.environ.get("FFMPEG", "ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "testsrc=d=2:s=320x240", "-f", "lavfi", "-i", "sine=d=2",
                     "-shortest", "-pix_fmt", "yuv420p", f"{web}/clip.mp4"], check=True)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=web))
     threading.Thread(target=server.serve_forever, daemon=True).start()

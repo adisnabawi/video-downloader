@@ -61,7 +61,12 @@ jobs:
         run: |
           $manifest = (Get-Item 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\my.adis.video_downloader').GetValue('')
           $program = (Get-Content -Raw $manifest | ConvertFrom-Json).path
-          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:Path"
+          # Only the test gets to know where ffmpeg is. The program must find it with the old PATH,
+          # like in a browser that was open during the installation.
+          $old = $env:Path
+          $env:Path += ";$env:LOCALAPPDATA\Microsoft\WinGet\Links;" + [Environment]::GetEnvironmentVariable('Path', 'User')
+          $env:FFMPEG = (Get-Command ffmpeg).Source
+          $env:Path = $old
           python tests/e2e.py $program "$env:USERPROFILE\Downloads"
           exit $LASTEXITCODE
       - name: Uninstall
