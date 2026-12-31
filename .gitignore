@@ -1,0 +1,38 @@
+# Rust build output
+target/
+
+# Built .deb packages
+/dist/
+
+# macOS
+.DS_Store
+._*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Local Claude settings
+.claude/settings.local.json
+
+# Packed extension and its private signing key
+*.crx
+*.pem
+
+# Secrets
+.env
+.env.*
+
+# Logs and downloaded media
+*.log
+*.part
+*.ytdl
+*.mp4
+*.mkv
+*.webm
+*.m4a
+*.mp3
+*.ogg
+*.srt
+*.vtt

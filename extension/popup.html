@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Video Downloader</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --ink:#17202b; --soft:#5a6675; --line:#d9dfe6; --blue:#1f62d6; --bad:#b3261e; --good:#1b733a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1b2027; --ink:#eef2f6; --soft:#a5b0bd; --line:#38414c; --blue:#3b7bea; --bad:#ff8a80; --good:#7dd89a; } }
+  * { box-sizing: border-box; }
+  body { width: 360px; margin: 0; padding: 16px; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+  [hidden] { display: none !important; }
+  h1 { font-size: 15px; line-height: 1.35; margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  p { margin: 0; }
+  .soft { color: var(--soft); }
+  label { display: grid; grid-template-columns: 76px 1fr; align-items: center; margin-top: 12px; }
+  select { min-width: 0; font: inherit; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  button { font: inherit; border: 0; background: none; color: var(--blue); cursor: pointer; padding: 4px 0; }
+  button.main { width: 100%; margin-top: 14px; padding: 10px; border-radius: 6px; background: #1f62d6; color: #fff; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  #jobs { list-style: none; margin: 0; padding: 0; }
+  #jobs li { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row { display: flex; gap: 14px; align-items: start; }
+  .row p { flex: 1; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  progress { width: 100%; height: 6px; accent-color: var(--blue); }
+  .bad { color: var(--bad); } .good { color: var(--good); }
+</style>
+<main aria-live="polite">
+  <p id="status">Looking for a video on this page…</p>
+  <form id="video" hidden>
+    <h1 id="title"></h1>
+    <p id="length" class="soft"></p>
+    <label>Quality <select id="quality"></select></label>
+    <label>Subtitles <select id="subs"></select></label>
+    <button class="main">Download</button>
+  </form>
+  <button id="other" type="button" hidden>Not the right video? Try the next one</button>
+</main>
+<ul id="jobs"></ul>
+<script src="popup.js"></script>
+</html>

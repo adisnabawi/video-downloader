@@ -1,0 +1,171 @@
+#!/bin/bash
+# Windows for install.sh and uninstall.sh. Works with the bash 3.2 that macOS has.
+export LANG=en_US.UTF-8
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+contents=$(cd "$(dirname "$0")/.." && pwd)
+project=$(cd "$contents/../.." && pwd)
+support="$HOME/Library/Application Support"
+dir="$support/Video Downloader"
+log="$HOME/Library/Logs/Video Downloader Setup.log"
+
+# ask TEXT BUTTON... shows a window and prints the button clicked. The last one is the default.
+# exec, so that stopping this process also closes the window.
+ask() {
+  exec osascript - "$contents/Resources/icon.icns" "$@" 2>/dev/null <<'SCRIPT'
+on run argv
+  set theIcon to POSIX file (item 1 of argv)
+  set theText to item 2 of argv
+  set theButtons to items 3 thru -1 of argv
+  set theDefault to item -1 of argv
+  activate
+  try
+    set answer to display dialog theText with title "Video Downloader" buttons theButtons default button theDefault with icon theIcon
+  on error
+    set answer to display dialog theText with title "Video Downloader" buttons theButtons default button theDefault
+  end try
+  return button returned of answer
+end run
+SCRIPT
+}
+
+connected() {
+  local found="" item
+  for item in "Chrome=Google/Chrome" "Edge=Microsoft Edge" "Brave=BraveSoftware/Brave-Browser" "Arc=Arc/User Data" "Chromium=Chromium"; do
+    if [ -f "$support/${item#*=}/NativeMessagingHosts/my.adis.video_downloader.json" ]; then
+      found="$found${found:+, }${item%%=*}"
+    fi
+  done
+  echo "${found:-none}"
+}
+
+tool() { command -v "$1" >/dev/null && echo "installed" || echo "missing"; }
+
+show_log() { open -a Console "$log"; }
+
+# work TEXT COMMAND... runs the command, with a window open until it finishes.
+work() {
+  local text=$1 finished window status
+  shift
+  mkdir -p "$(dirname "$log")"
+  finished=$(mktemp -d)
+  ("$@" >"$log" 2>&1 </dev/null; echo $? >"$finished/status") &
+  ask "$text" "Show Details" >"$finished/clicked" &
+  window=$!
+  while [ ! -s "$finished/status" ]; do
+    if [ -s "$finished/clicked" ]; then
+      show_log
+      : >"$finished/clicked"
+    fi
+    sleep 1
+  done
+  kill "$window" 2>/dev/null
+  wait 2>/dev/null
+  status=$(cat "$finished/status")
+  rm -rf "$finished"
+  return "$status"
+}
+
+failed() {
+  local choice
+  if grep -q "^Homebrew is not installed" "$log"; then
+    choice=$(ask "Homebrew is needed first.
+
+Click Open Website, copy the install command there and run it in Terminal. When it finishes, open Video Downloader Setup again." "Close" "Open Website")
+    [ "$choice" = "Open Website" ] && open "https://brew.sh"
+  elif grep -q "^Rust is not installed" "$log"; then
+    choice=$(ask "Rust is needed first.
+
+Click Open Website and follow the steps there. When it finishes, open Video Downloader Setup again." "Close" "Open Website")
+    [ "$choice" = "Open Website" ] && open "https://rustup.rs"
+  else
+    choice=$(ask "$1
+
+$(tail -n 5 "$log" | cut -c 1-300)" "Show Details" "Close")
+    [ "$choice" = "Show Details" ] && show_log
+  fi
+}
+
+install() {
+  if ! xcode-select -p >/dev/null 2>&1; then
+    xcode-select --install 2>/dev/null
+    ask "Apple's command line tools are needed first.
+
+macOS is opening a window to install them. When that finishes, click Install here again." "OK" >/dev/null
+    return
+  fi
+  if ! work "Installing. The first time can take several minutes.
+
+You can keep using your Mac. This window changes when it is done." sh "$project/install.sh"; then
+    failed "The installation did not finish."
+    return
+  fi
+  if [ "$(ask "Installed. Connected to: $(connected)
+
+If the extension is not in your browser yet:
+1. Open chrome://extensions
+2. Turn on Developer mode
+3. Click Load unpacked and choose the \"extension\" folder
+
+Then quit the browser with Cmd+Q and open it again." "Done" "Show Extension Folder")" = "Show Extension Folder" ]; then
+    open -R "$project/extension"
+  fi
+}
+
+uninstall() {
+  local choice tools="" option=""
+  choice=$(ask "Uninstall Video Downloader?
+
+This removes the helper program and disconnects your browsers. Your downloaded videos are kept." "Uninstall" "Keep It")
+  [ "$choice" = "Uninstall" ] || return
+  [ -f "$dir/homebrew.txt" ] && tools=$(sort -u "$dir/homebrew.txt" | paste -s -d, - | sed 's/,/, /g')
+  if [ -n "$tools" ]; then
+    choice=$(ask "Setup also installed these tools: $tools
+
+Remove them too? Keep them if you use them for anything else." "Go Back" "Remove Tools" "Keep Tools")
+    case $choice in
+      "Remove Tools") option=--tools ;;
+      "Keep Tools") ;;
+      *) return ;;
+    esac
+  fi
+  if ! work "Uninstalling..." sh "$project/uninstall.sh" $option; then
+    failed "The uninstall did not finish."
+    return
+  fi
+  local kept
+  kept=$(sed -n 's/^Kept \(.*\)\.$/\1/p' "$log" | paste -s -d, -)
+  rm -f "$log"
+  ask "Uninstalled.${kept:+ These tools were kept because Homebrew could not remove them: $kept.}
+
+Last step, in your browser: open chrome://extensions and click Remove on Video Downloader." "OK" >/dev/null
+}
+
+if [ ! -f "$project/install.sh" ] || [ ! -f "$project/uninstall.sh" ]; then
+  ask "Keep this app inside the video-downloader folder, then open it from there." "OK" >/dev/null
+  exit 1
+fi
+
+while :; do
+  if [ -x "$dir/video-downloader" ]; then
+    state="Installed"
+    buttons=("Uninstall" "Repair or Update" "Close")
+  elif [ -f "$dir/homebrew.txt" ]; then
+    state="Setup did not finish"
+    buttons=("Uninstall" "Close" "Install")
+  else
+    state="Not installed"
+    buttons=("Close" "Install")
+  fi
+  choice=$(ask "$state
+
+Connected browsers: $(connected)
+yt-dlp: $(tool yt-dlp)
+ffmpeg: $(tool ffmpeg)
+
+The extension itself is shown in your browser, at chrome://extensions." "${buttons[@]}")
+  case $choice in
+    "Install" | "Repair or Update") install ;;
+    "Uninstall") uninstall ;;
+    *) exit 0 ;;
+  esac
+done
