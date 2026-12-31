@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Video Downloader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Finds the video on the page you are watching and saves it, with subtitles.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAugiiLX2n/PeT60tN4pGVJa9+mEN2/NhSMhp9Dk3PqfzNeeh8BV8oVnotYgcvvVaqGJu/QrI/adQyRfIHjeAKaYo0MnEBb47X20mW0/40LoRlYYnBJWNi9v0qa1odW7TJTxtfxfOa+2pFm8GQoUBeRQ9i9lJqtnC9eNWxlw6KhxnyZXHgwePfrPsBla0FLGa5kaNc61WwGamiQ1YrRCc7QzZD1M8OWNGd1cTJoMPddX5Ma+teZbwpSY9EM0Eb1IbGqTtMp1gCJ6jjjox155OQzKd3+VjBpqXHYdmRytKRbiXcnx+CRzwBZNN3z4WnOM3V3UzvVQmADl1lkuVdHV4KkwIDAQAB",
   "minimum_chrome_version": "127",
